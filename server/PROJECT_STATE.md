@@ -109,6 +109,7 @@ Cette section n'est pas figée : ajouter ici toute nouvelle demande backend (nou
 - [x] Endpoint d'historique des périodes de gestion d'un bureau (receveurs successifs, soldes de passation)
 - [ ] Endpoint de données pour graphique d'évolution des recettes sur plusieurs mois
 - [x] CRUD des sous-rubriques d'encaisse (`RubriqueEncaisse`) réservé aux Administrateurs, avec rattachement obligatoire à une rubrique parente
+- [x] Détail des montants d'encaisse lié au mouvement (`AVANCE_NON_REGULARISEE` / `CREANCE_VENTE_CONFONDUE`) avec contrôle de formule et payload API
 
 ---
 
@@ -124,6 +125,20 @@ Ajouter une entrée ici après chaque tâche accomplie, même petite. Format :
 - API_CONTRACT.md mis à jour : oui/non/non applicable
 - Points restés ouverts ou à valider avec l'utilisateur : ...
 ```
+
+### 2026-12-04 — Détail des montants d'encaisse lié au mouvement
+- Ce qui a été fait :
+  - Ajout du modèle ORM `DetailMontantEncaisse` dans [server/apps/comptabilite/models.py](server/apps/comptabilite/models.py), lié en `OneToOne` à `MouvementEncaisse`.
+  - Implémentation de la validation/auto-calcul des deux formules métier :
+    - `CREANCE_VENTE_CONFONDUE` : `(a_recouvrer_debut_mois + vente_a_credit_durant_mois) - encaissee_durant_mois`.
+    - `AVANCE_NON_REGULARISEE` : `(non_regularise_mois + payee_durant_mois) - regularisee_durant_mois`.
+  - Extension de [server/apps/comptabilite/serializers.py](server/apps/comptabilite/serializers.py) pour accepter `details_montant` en entrée/sortie sur `MouvementEncaisseSerializer`, et aligner `montant` sur `non_regularise_fin_mois`.
+  - Ajout de tests ciblés dans [server/apps/comptabilite/tests/test_api_mouvements.py](server/apps/comptabilite/tests/test_api_mouvements.py) pour les scénarios Créance et Avance.
+  - Mise à jour du contrat dans [API_CONTRACT.md](API_CONTRACT.md) (section `POST /api/v1/mouvements-encaisse/`).
+- Fichiers/dossiers touchés : `apps/comptabilite/models.py`, `apps/comptabilite/serializers.py`, `apps/comptabilite/tests/test_api_mouvements.py`, `../API_CONTRACT.md`, `PROJECT_STATE.md`.
+- Cases cochées : section 8, tâche `Détail des montants d'encaisse lié au mouvement...`.
+- API_CONTRACT.md mis à jour : oui.
+- Points restés ouverts ou à valider avec l'utilisateur : l'exécution des tests backend n'a pas pu être lancée dans cette session faute d'environnement Python/Django actif (`ModuleNotFoundError: django`).
 
 ### 2026-10-26 — Autorisation de multiples périodes ouvertes pour un même bureau
 - Ce qui a été fait :

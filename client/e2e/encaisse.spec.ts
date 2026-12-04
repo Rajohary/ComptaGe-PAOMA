@@ -107,6 +107,7 @@ test.describe('Section 4 — Écran Détails de l’encaisse', () => {
         montant: '150000.00',
         saisi_par: 1,
         saisi_par_username: 'receveur1',
+        details_montant: null,
         created_at: '2026-06-05T09:00:00Z',
         updated_at: '2026-06-05T09:00:00Z',
       },
@@ -121,6 +122,7 @@ test.describe('Section 4 — Écran Détails de l’encaisse', () => {
         montant: '50000.00',
         saisi_par: 1,
         saisi_par_username: 'receveur1',
+        details_montant: null,
         created_at: '2026-06-10T14:00:00Z',
         updated_at: '2026-06-10T14:00:00Z',
       },
@@ -185,6 +187,7 @@ test.describe('Section 4 — Écran Détails de l’encaisse', () => {
           sens_libelle: Number(body.sens) === 1 ? 'Entrée' : 'Sortie',
           date_operation: body.date_operation,
           montant: body.montant,
+          details_montant: body.details_montant || null,
           saisi_par: 1,
           saisi_par_username: 'receveur1',
           created_at: new Date().toISOString(),
@@ -340,6 +343,25 @@ test.describe('Section 4 — Écran Détails de l’encaisse', () => {
     await expect(
       page.getByText('Le montant doit être strictement supérieur à zéro')
     ).toBeVisible();
+  });
+
+  test('calcule automatiquement le montant du flux via le détail Créance', async ({ page }) => {
+    await page.goto('/encaisse');
+
+    await page.getByTestId('open-encaisse-modal-btn').click();
+    await page.getByRole('button', { name: 'Ajouter le détail du montant' }).click();
+
+    await page.locator('#encaisse-detail-type').selectOption('CREANCE_VENTE_CONFONDUE');
+    await page.locator('#creance-debut').fill('1000');
+    await page.locator('#creance-vente').fill('700');
+    await page.locator('#creance-encaissee').fill('300');
+
+    await expect(page.locator('#encaisse-montant')).toHaveValue('1 400');
+
+    await page.locator('#encaisse-date').fill('2026-06-16');
+    await page.getByTestId('submit-encaisse-btn').click();
+
+    await expect(page.getByTestId('encaisse-row-3')).toContainText('+1 400,00 Ar');
   });
 
   test('affiche les cartes de répartition analytique par rubrique (TR, SF, CR)', async ({ page }) => {

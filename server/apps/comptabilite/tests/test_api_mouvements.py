@@ -277,6 +277,64 @@ class MouvementEncaisseAPITestCase(unittest.TestCase):
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("periode_gestion", resp.data)
 
+    def test_mouvement_encaisse_creation_avec_detail_creance(self):
+        from apps.comptabilite.views import MouvementEncaisseViewSet
+
+        view = MouvementEncaisseViewSet.as_view({"post": "create"})
+        payload = {
+            "periode_gestion": self.periode.id,
+            "rubrique_encaisse": self.rubrique_enc.id,
+            "sens": 1,
+            "date_operation": "2026-06-11",
+            "montant": "1.00",
+            "details_montant": {
+                "type_detail": "CREANCE_VENTE_CONFONDUE",
+                "a_recouvrer_debut_mois": "1000",
+                "vente_a_credit_durant_mois": "700",
+                "encaissee_durant_mois": "300",
+                "non_regularise_fin_mois": "0",
+            },
+        }
+
+        req = self.factory.post("/api/v1/mouvements-encaisse/", payload, format="json")
+        force_authenticate(req, user=self.user)
+        resp = view(req)
+
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp.data["montant"], "1400.00")
+        self.assertIsNotNone(resp.data.get("details_montant"))
+        self.assertEqual(resp.data["details_montant"]["type_detail"], "CREANCE_VENTE_CONFONDUE")
+        self.assertEqual(resp.data["details_montant"]["non_regularise_fin_mois"], "1400.00")
+
+    def test_mouvement_encaisse_creation_avec_detail_avance(self):
+        from apps.comptabilite.views import MouvementEncaisseViewSet
+
+        view = MouvementEncaisseViewSet.as_view({"post": "create"})
+        payload = {
+            "periode_gestion": self.periode.id,
+            "rubrique_encaisse": self.rubrique_enc.id,
+            "sens": 2,
+            "date_operation": "2026-06-12",
+            "montant": "1.00",
+            "details_montant": {
+                "type_detail": "AVANCE_NON_REGULARISEE",
+                "non_regularise_mois": "900",
+                "payee_durant_mois": "400",
+                "regularisee_durant_mois": "100",
+                "non_regularise_fin_mois": "0",
+            },
+        }
+
+        req = self.factory.post("/api/v1/mouvements-encaisse/", payload, format="json")
+        force_authenticate(req, user=self.user)
+        resp = view(req)
+
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp.data["montant"], "1200.00")
+        self.assertIsNotNone(resp.data.get("details_montant"))
+        self.assertEqual(resp.data["details_montant"]["type_detail"], "AVANCE_NON_REGULARISEE")
+        self.assertEqual(resp.data["details_montant"]["non_regularise_fin_mois"], "1200.00")
+
 
 class SituationComptableAPITestCase(unittest.TestCase):
     def setUp(self):

@@ -12,6 +12,8 @@ import type {
   ApiError,
   RubriqueEncaisseParent,
   RubriqueEncaisseParentFormData,
+  TypeDetailMontantEncaisse,
+  DetailMontantEncaisseFormData,
 } from '../../../types';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -106,6 +108,14 @@ export const EncaisseFormModal: React.FC<EncaisseFormModalProps> = ({
   const [quickParentLibelle, setQuickParentLibelle] = useState('');
   const [quickParentError, setQuickParentError] = useState<string | null>(null);
   const [isCreatingParent, setIsCreatingParent] = useState(false);
+  const [isDetailMontantOpen, setIsDetailMontantOpen] = useState(false);
+  const [detailType, setDetailType] = useState<TypeDetailMontantEncaisse | ''>('');
+  const [avanceNonRegulariseMois, setAvanceNonRegulariseMois] = useState('');
+  const [avancePayeeDurantMois, setAvancePayeeDurantMois] = useState('');
+  const [avanceRegulariseeDurantMois, setAvanceRegulariseeDurantMois] = useState('');
+  const [creanceARecouvrerDebutMois, setCreanceARecouvrerDebutMois] = useState('');
+  const [creanceVenteACreditDurantMois, setCreanceVenteACreditDurantMois] = useState('');
+  const [creanceEncaisseeDurantMois, setCreanceEncaisseeDurantMois] = useState('');
   const bureauxAvecPeriodeEnCours = React.useMemo(() => {
     const bureauxActifs = new Set(
       periodes
@@ -135,6 +145,56 @@ export const EncaisseFormModal: React.FC<EncaisseFormModalProps> = ({
     },
   });
 
+  const detailMontantCalcule = React.useMemo(() => {
+    if (detailType === 'AVANCE_NON_REGULARISEE') {
+      return (
+        parseNumber(avanceNonRegulariseMois, 0)
+        + parseNumber(avancePayeeDurantMois, 0)
+        - parseNumber(avanceRegulariseeDurantMois, 0)
+      );
+    }
+    if (detailType === 'CREANCE_VENTE_CONFONDUE') {
+      return (
+        parseNumber(creanceARecouvrerDebutMois, 0)
+        + parseNumber(creanceVenteACreditDurantMois, 0)
+        - parseNumber(creanceEncaisseeDurantMois, 0)
+      );
+    }
+    return 0;
+  }, [
+    detailType,
+    avanceNonRegulariseMois,
+    avancePayeeDurantMois,
+    avanceRegulariseeDurantMois,
+    creanceARecouvrerDebutMois,
+    creanceVenteACreditDurantMois,
+    creanceEncaisseeDurantMois,
+  ]);
+
+  const buildDetailsMontantPayload = (): DetailMontantEncaisseFormData | null => {
+    if (!isDetailMontantOpen || !detailType) return null;
+
+    const montantFinal = Math.max(0, Math.trunc(detailMontantCalcule));
+
+    if (detailType === 'AVANCE_NON_REGULARISEE') {
+      return {
+        type_detail: 'AVANCE_NON_REGULARISEE',
+        non_regularise_mois: String(Math.max(0, Math.trunc(parseNumber(avanceNonRegulariseMois, 0)))),
+        payee_durant_mois: String(Math.max(0, Math.trunc(parseNumber(avancePayeeDurantMois, 0)))),
+        regularisee_durant_mois: String(Math.max(0, Math.trunc(parseNumber(avanceRegulariseeDurantMois, 0)))),
+        non_regularise_fin_mois: String(montantFinal),
+      };
+    }
+
+    return {
+      type_detail: 'CREANCE_VENTE_CONFONDUE',
+      a_recouvrer_debut_mois: String(Math.max(0, Math.trunc(parseNumber(creanceARecouvrerDebutMois, 0)))),
+      vente_a_credit_durant_mois: String(Math.max(0, Math.trunc(parseNumber(creanceVenteACreditDurantMois, 0)))),
+      encaissee_durant_mois: String(Math.max(0, Math.trunc(parseNumber(creanceEncaisseeDurantMois, 0)))),
+      non_regularise_fin_mois: String(montantFinal),
+    };
+  };
+
   useEffect(() => {
     if (isOpen) {
       const bureauSelectionneActif = periodes.some(
@@ -162,6 +222,27 @@ export const EncaisseFormModal: React.FC<EncaisseFormModalProps> = ({
         montant: initialData ? formatThousandsInput(Number(initialData.montant).toString()) : '',
       });
       onAdminSelectionChange?.(bureauInitial, periodeInitiale?.id || 0);
+
+      const details = initialData?.details_montant;
+      if (details) {
+        setIsDetailMontantOpen(true);
+        setDetailType(details.type_detail);
+        setAvanceNonRegulariseMois(formatThousandsInput(String(Math.trunc(parseNumber(details.non_regularise_mois, 0)))));
+        setAvancePayeeDurantMois(formatThousandsInput(String(Math.trunc(parseNumber(details.payee_durant_mois, 0)))));
+        setAvanceRegulariseeDurantMois(formatThousandsInput(String(Math.trunc(parseNumber(details.regularisee_durant_mois, 0)))));
+        setCreanceARecouvrerDebutMois(formatThousandsInput(String(Math.trunc(parseNumber(details.a_recouvrer_debut_mois, 0)))));
+        setCreanceVenteACreditDurantMois(formatThousandsInput(String(Math.trunc(parseNumber(details.vente_a_credit_durant_mois, 0)))));
+        setCreanceEncaisseeDurantMois(formatThousandsInput(String(Math.trunc(parseNumber(details.encaissee_durant_mois, 0)))));
+      } else {
+        setIsDetailMontantOpen(false);
+        setDetailType('');
+        setAvanceNonRegulariseMois('');
+        setAvancePayeeDurantMois('');
+        setAvanceRegulariseeDurantMois('');
+        setCreanceARecouvrerDebutMois('');
+        setCreanceVenteACreditDurantMois('');
+        setCreanceEncaisseeDurantMois('');
+      }
     }
   }, [
     isOpen,
@@ -174,6 +255,12 @@ export const EncaisseFormModal: React.FC<EncaisseFormModalProps> = ({
     bureauxAvecPeriodeEnCours,
     onAdminSelectionChange,
   ]);
+
+  useEffect(() => {
+    if (!isOpen || !isDetailMontantOpen || !detailType) return;
+    const montantCalcule = Math.max(0, Math.trunc(detailMontantCalcule));
+    setValue('montant', formatThousandsInput(String(montantCalcule)));
+  }, [isOpen, isDetailMontantOpen, detailType, detailMontantCalcule, setValue]);
 
   const selectedParent = Number(watch('rubrique_parent') || 0);
   const parentOptions = rubriquesParentes.length > 0
@@ -284,6 +371,7 @@ export const EncaisseFormModal: React.FC<EncaisseFormModalProps> = ({
         sens: Number(data.sens),
         date_operation: data.date_operation,
         montant: parseNumber(data.montant).toFixed(2),
+        details_montant: buildDetailsMontantPayload(),
       });
       onSubmitSuccess();
       onClose();
@@ -513,15 +601,99 @@ export const EncaisseFormModal: React.FC<EncaisseFormModalProps> = ({
 
           {/* Montant en Ariary */}
           <div>
-            <label htmlFor="encaisse-montant" className="block text-xs font-sans font-medium text-text-primary mb-1">
-              Montant du flux (Ar) <span className="text-status-alert">*</span>
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label htmlFor="encaisse-montant" className="block text-xs font-sans font-medium text-text-primary">
+                Montant du flux (Ar) <span className="text-status-alert">*</span>
+              </label>
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-8 px-2"
+                onClick={() => {
+                  setIsDetailMontantOpen((open) => {
+                    const next = !open;
+                    if (!next) {
+                      setDetailType('');
+                    }
+                    return next;
+                  });
+                }}
+                aria-label="Ajouter le détail du montant"
+                title="Ajouter le détail du montant"
+              >
+                <Plus className="w-4 h-4" />
+              </Button>
+            </div>
+
+            {isDetailMontantOpen && (
+              <div className="mb-3 rounded-xl border border-border-subtle bg-surface-secondary p-3 space-y-3">
+                <Select
+                  id="encaisse-detail-type"
+                  label="Type de détail"
+                  options={[
+                    { value: '', label: 'Sélectionner un type' },
+                    { value: 'CREANCE_VENTE_CONFONDUE', label: 'Créance' },
+                    { value: 'AVANCE_NON_REGULARISEE', label: 'Avance' },
+                  ]}
+                  value={detailType}
+                  onChange={(event) => setDetailType(event.target.value as TypeDetailMontantEncaisse | '')}
+                />
+
+                {detailType === 'CREANCE_VENTE_CONFONDUE' && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs font-sans border border-border-subtle rounded-lg overflow-hidden">
+                      <thead className="bg-surface-card">
+                        <tr>
+                          <th className="text-left p-2 border-b border-border-subtle">À recouvrer début du mois</th>
+                          <th className="text-left p-2 border-b border-border-subtle">Vente à crédit durant le mois</th>
+                          <th className="text-left p-2 border-b border-border-subtle">Encaissée durant le mois</th>
+                          <th className="text-left p-2 border-b border-border-subtle">Non régularisé à la fin du mois</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td className="p-2 border-t border-border-subtle"><Input id="creance-debut" formatThousands value={creanceARecouvrerDebutMois} onChange={(event) => setCreanceARecouvrerDebutMois(event.target.value)} placeholder="0" /></td>
+                          <td className="p-2 border-t border-border-subtle"><Input id="creance-vente" formatThousands value={creanceVenteACreditDurantMois} onChange={(event) => setCreanceVenteACreditDurantMois(event.target.value)} placeholder="0" /></td>
+                          <td className="p-2 border-t border-border-subtle"><Input id="creance-encaissee" formatThousands value={creanceEncaisseeDurantMois} onChange={(event) => setCreanceEncaisseeDurantMois(event.target.value)} placeholder="0" /></td>
+                          <td className="p-2 border-t border-border-subtle font-semibold text-text-primary tabular-nums">{formatThousandsInput(String(Math.max(0, Math.trunc(detailMontantCalcule))))}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {detailType === 'AVANCE_NON_REGULARISEE' && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs font-sans border border-border-subtle rounded-lg overflow-hidden">
+                      <thead className="bg-surface-card">
+                        <tr>
+                          <th className="text-left p-2 border-b border-border-subtle">Non régularisé du mois</th>
+                          <th className="text-left p-2 border-b border-border-subtle">Payée durant le mois</th>
+                          <th className="text-left p-2 border-b border-border-subtle">Régularisée durant le mois</th>
+                          <th className="text-left p-2 border-b border-border-subtle">Non régularisé à la fin du mois</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td className="p-2 border-t border-border-subtle"><Input id="avance-non-reg" formatThousands value={avanceNonRegulariseMois} onChange={(event) => setAvanceNonRegulariseMois(event.target.value)} placeholder="0" /></td>
+                          <td className="p-2 border-t border-border-subtle"><Input id="avance-payee" formatThousands value={avancePayeeDurantMois} onChange={(event) => setAvancePayeeDurantMois(event.target.value)} placeholder="0" /></td>
+                          <td className="p-2 border-t border-border-subtle"><Input id="avance-reg" formatThousands value={avanceRegulariseeDurantMois} onChange={(event) => setAvanceRegulariseeDurantMois(event.target.value)} placeholder="0" /></td>
+                          <td className="p-2 border-t border-border-subtle font-semibold text-text-primary tabular-nums">{formatThousandsInput(String(Math.max(0, Math.trunc(detailMontantCalcule))))}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
             <Input
               id="encaisse-montant"
               type="text"
               inputMode="decimal"
               formatThousands
               placeholder="Ex: 50 000"
+              readOnly={isDetailMontantOpen && !!detailType}
               {...register('montant')}
               error={errors.montant?.message}
             />

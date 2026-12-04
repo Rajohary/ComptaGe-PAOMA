@@ -441,3 +441,110 @@ class MouvementEncaisse(models.Model):
             f"[{self.date_operation}] {self.get_sens_display()} "
             f"— {self.rubrique_encaisse} : {self.montant} MGA"
         )
+
+
+class DetailMontantEncaisse(models.Model):
+    class TypeDetail(models.TextChoices):
+        AVANCE_NON_REGULARISEE = "AVANCE_NON_REGULARISEE", "Avance autorisée non régularisée"
+        CREANCE_VENTE_CONFONDUE = "CREANCE_VENTE_CONFONDUE", "Créance sur vente confondue"
+
+    mouvement = models.OneToOneField(
+        MouvementEncaisse,
+        on_delete=models.CASCADE,
+        related_name="details_montant",
+        verbose_name="Mouvement d'encaisse",
+    )
+    type_detail = models.CharField(
+        max_length=30,
+        choices=TypeDetail.choices,
+        verbose_name="Type de détail",
+    )
+
+    non_regularise_mois = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name="Non régularisé du mois",
+    )
+    payee_durant_mois = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name="Payée durant le mois",
+    )
+    regularisee_durant_mois = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name="Régularisée durant le mois",
+    )
+
+    a_recouvrer_debut_mois = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name="À recouvrer début du mois",
+    )
+    vente_a_credit_durant_mois = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name="Vente à crédit durant le mois",
+    )
+    encaissee_durant_mois = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name="Encaissée durant le mois",
+    )
+
+    non_regularise_fin_mois = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        validators=[MinValueValidator(0)],
+        verbose_name="Non régularisé à la fin du mois",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "comptabilite_detail_montant_encaisse"
+        verbose_name = "Détail de montant d'encaisse"
+        verbose_name_plural = "Détails de montants d'encaisse"
+
+    def clean(self):
+        super().clean()
+        from decimal import Decimal
+        from django.core.exceptions import ValidationError
+
+        def dec(value):
+            return Decimal(str(value if value is not None else 0))
+
+        if self.type_detail == self.TypeDetail.AVANCE_NON_REGULARISEE:
+            expected = dec(self.non_regularise_mois) + dec(self.payee_durant_mois) - dec(self.regularisee_durant_mois)
+            if expected < 0:
+                raise ValidationError({"non_regularise_fin_mois": "Le résultat du détail avance ne peut pas être négatif."})
+            self.non_regularise_fin_mois = expected
+
+        elif self.type_detail == self.TypeDetail.CREANCE_VENTE_CONFONDUE:
+            expected = dec(self.a_recouvrer_debut_mois) + dec(self.vente_a_credit_durant_mois) - dec(self.encaissee_durant_mois)
+            if expected < 0:
+                raise ValidationError({"non_regularise_fin_mois": "Le résultat du détail créance ne peut pas être négatif."})
+            self.non_regularise_fin_mois = expected
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)

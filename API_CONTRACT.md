@@ -1056,6 +1056,7 @@ Réponse 200 (liste des rubriques d'encaisse et de coffre) :
 Enregistrement d'un flux physique de trésorerie ou de coffre.
 - **Accès :** `AGENT_SAISIE` (sur son bureau), `RECEVEUR` (sur son bureau), `ADMIN`.
 - **Règles :** période active requise, date comprise dans la période.
+- **Détail optionnel `details_montant` :** permet de saisir un tableau de calcul du montant du flux. Si présent, `montant` est automatiquement aligné sur `non_regularise_fin_mois`.
 
 Requête :
 ```json
@@ -1064,9 +1065,24 @@ Requête :
   "rubrique_encaisse": 1,
   "sens": 1,
   "date_operation": "2026-06-05",
-  "montant": "150000.00"
+  "montant": "150000.00",
+  "details_montant": {
+    "type_detail": "CREANCE_VENTE_CONFONDUE",
+    "a_recouvrer_debut_mois": "1000",
+    "vente_a_credit_durant_mois": "700",
+    "encaissee_durant_mois": "300",
+    "non_regularise_fin_mois": "1400"
+  }
 }
 ```
+
+Types de détail supportés :
+- `CREANCE_VENTE_CONFONDUE` :
+  - Colonnes : `a_recouvrer_debut_mois`, `vente_a_credit_durant_mois`, `encaissee_durant_mois`, `non_regularise_fin_mois`
+  - Formule : `(a_recouvrer_debut_mois + vente_a_credit_durant_mois) - encaissee_durant_mois = non_regularise_fin_mois`
+- `AVANCE_NON_REGULARISEE` :
+  - Colonnes : `non_regularise_mois`, `payee_durant_mois`, `regularisee_durant_mois`, `non_regularise_fin_mois`
+  - Formule : `(non_regularise_mois + payee_durant_mois) - regularisee_durant_mois = non_regularise_fin_mois`
 ### GET /api/v1/situation-comptable/{periode_id}/
 Calcul et consultation de la Situation Comptable mensuelle d'un bureau pour une période donnée.
 - **Accès :** `RECEVEUR` (limité à son propre bureau), `INSPECTEUR` (tous bureaux), `ADMIN` (tous bureaux).

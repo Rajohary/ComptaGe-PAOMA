@@ -65,6 +65,7 @@ Légende : `[ ]` à faire · `[x]` terminé · `[~]` en cours / partiellement fa
 - [x] Test e2e `saisie-g58.spec.ts` : saisie complète d'une section avec vérification du total affiché en temps réel
 - [x] Sous-rubriques d'encaisse : sélectionner une sous-rubrique liée à la rubrique principale et permettre à un Administrateur d'en créer rapidement depuis le formulaire de mouvement
 - [x] Sélecteur de bureau de poste dans le nouveau mouvement d'encaisse (Administrateur uniquement)
+- [x] Détail du montant d'encaisse : bouton `+` sur le montant, choix Avance/Créance, grille de saisie type tableau avec calcul automatique du montant du flux
 
 ---
 
@@ -115,6 +116,18 @@ Cette section n'est pas figée : ajouter ici toute nouvelle demande frontend (é
 - Dépendance à un endpoint backend : implémenté / planifié (mocké en attendant) / non applicable
 - Points restés ouverts ou à valider avec l'utilisateur : ...
 ```
+
+### 2026-12-04 — Détail du montant dans le formulaire Encaisse (bouton +, Avance/Créance)
+- Ce qui a été fait :
+  - Ajout d'un bouton `+` sur le champ `Montant du flux` dans la modale [src/features/encaisse/components/EncaisseFormModal.tsx](src/features/encaisse/components/EncaisseFormModal.tsx).
+  - Ajout d'un bloc de détail dynamique avec choix du type (`Créance` / `Avance`) puis affichage d'une grille de saisie type tableau.
+  - Implémentation du calcul automatique du montant final (`non_regularise_fin_mois`) selon la formule métier, avec injection automatique dans le champ `montant`.
+  - Envoi du payload `details_montant` lors de la création/modification d'un mouvement d'encaisse.
+  - Mise à jour des tests E2E [client/e2e/encaisse.spec.ts](client/e2e/encaisse.spec.ts) pour couvrir le calcul automatique du montant via le détail Créance.
+- Fichiers/dossiers touchés : `src/features/encaisse/components/EncaisseFormModal.tsx`, `e2e/encaisse.spec.ts`, `PROJECT_STATE.md`.
+- Cases cochées : section 4, tâche `Détail du montant d'encaisse : bouton +...`.
+- Dépendance à un endpoint backend : implémenté.
+- Points restés ouverts ou à valider avec l'utilisateur : vérifier en situation réelle si le détail doit aussi être proposé en édition verrouillée ou uniquement en création.
 
 ### 2026-10-26 — Écran d'historique des périodes de gestion d'un bureau (receveurs successifs, soldes de passation)
 - Ce qui a été fait :

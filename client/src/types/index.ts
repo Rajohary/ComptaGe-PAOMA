@@ -497,17 +497,54 @@ export interface RubriqueEncaisse {
   libelle: string;
 }
 
+export type TypeDetailMontantEncaisse =
+  | 'AVANCE_NON_REGULARISEE'
+  | 'CREANCE_VENTE_CONFONDUE';
+
+export interface DetailMontantEncaisse {
+  type_detail: TypeDetailMontantEncaisse;
+  non_regularise_mois: string | null;
+  payee_durant_mois: string | null;
+  regularisee_durant_mois: string | null;
+  a_recouvrer_debut_mois: string | null;
+  vente_a_credit_durant_mois: string | null;
+  encaissee_durant_mois: string | null;
+  non_regularise_fin_mois: string;
+}
+
+export interface DetailMontantEncaisseFormData {
+  type_detail: TypeDetailMontantEncaisse;
+  non_regularise_mois?: string | null;
+  payee_durant_mois?: string | null;
+  regularisee_durant_mois?: string | null;
+  a_recouvrer_debut_mois?: string | null;
+  vente_a_credit_durant_mois?: string | null;
+  encaissee_durant_mois?: string | null;
+  non_regularise_fin_mois: string;
+}
+
+export interface RubriqueEncaisseParent {
+  id: number;
+  id_encaisse: number;
+  libelle: string;
+}
+
+export interface RubriqueEncaisseParentFormData {
+  libelle: string;
+}
+
 export interface MouvementEncaisse {
   id: number;
   periode_gestion: number;
   rubrique_encaisse: number;
   rubrique_detail?: RubriqueEncaisse;
-  sens: number; // 1 = Entrée, 2 = Sortie
+  sens: number;
   sens_libelle: string;
   date_operation: string;
   montant: string;
   saisi_par: number;
   saisi_par_username: string;
+  details_montant?: DetailMontantEncaisse | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -518,6 +555,7 @@ export interface MouvementEncaisseFormData {
   sens: number;
   date_operation: string;
   montant: string;
+  details_montant?: DetailMontantEncaisseFormData | null;
 }
 
 export interface MouvementEncaisseSearchParams {
