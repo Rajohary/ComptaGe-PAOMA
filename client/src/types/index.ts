@@ -620,15 +620,4 @@ export interface RubriqueEncaisseFormData {
   libelle: string;
 }
 
-export interface RubriqueEncaisseParent {
-  id: number;
-  id_encaisse: number;
-  libelle: string;
-}
-
-export interface RubriqueEncaisseParentFormData {
-  id_encaisse?: number;
-  libelle: string;
-}
-
 

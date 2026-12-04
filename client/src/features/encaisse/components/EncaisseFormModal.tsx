@@ -106,6 +106,14 @@ export const EncaisseFormModal: React.FC<EncaisseFormModalProps> = ({
   const [quickParentLibelle, setQuickParentLibelle] = useState('');
   const [quickParentError, setQuickParentError] = useState<string | null>(null);
   const [isCreatingParent, setIsCreatingParent] = useState(false);
+  const bureauxAvecPeriodeEnCours = React.useMemo(() => {
+    const bureauxActifs = new Set(
+      periodes
+        .filter((item) => !item.cloturee)
+        .map((item) => item.bureau)
+    );
+    return bureaus.filter((bureau) => bureauxActifs.has(bureau.id));
+  }, [bureaus, periodes]);
 
   const {
     register,
@@ -129,18 +137,43 @@ export const EncaisseFormModal: React.FC<EncaisseFormModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setModalBureauId(selectedBureauId);
-      setModalPeriodeId(periode.id);
+      const bureauSelectionneActif = periodes.some(
+        (item) => item.bureau === selectedBureauId && !item.cloturee
+      );
+      const bureauInitial = bureauSelectionneActif
+        ? selectedBureauId
+        : (bureauxAvecPeriodeEnCours[0]?.id || selectedBureauId);
+      const periodeInitiale = periodes.find(
+        (item) => item.bureau === bureauInitial && !item.cloturee
+      ) || null;
+
+      setModalBureauId(bureauInitial);
+      setModalPeriodeId(periodeInitiale?.id || 0);
       reset({
-        periode_gestion: periode.id,
+        periode_gestion: periodeInitiale?.id || 0,
         rubrique_parent: initialParent,
         rubrique_encaisse: initialRubrique,
         sens: initialData?.sens || 1,
-        date_operation: initialData?.date_operation || periode.date_debut || new Date().toISOString().slice(0, 10),
+        date_operation:
+          initialData?.date_operation
+          || periodeInitiale?.date_debut
+          || periode.date_debut
+          || new Date().toISOString().slice(0, 10),
         montant: initialData ? formatThousandsInput(Number(initialData.montant).toString()) : '',
       });
+      onAdminSelectionChange?.(bureauInitial, periodeInitiale?.id || 0);
     }
-  }, [isOpen, periode, selectedBureauId, rubriques, initialData, reset]);
+  }, [
+    isOpen,
+    periode,
+    selectedBureauId,
+    rubriques,
+    initialData,
+    reset,
+    periodes,
+    bureauxAvecPeriodeEnCours,
+    onAdminSelectionChange,
+  ]);
 
   const selectedParent = Number(watch('rubrique_parent') || 0);
   const parentOptions = rubriquesParentes.length > 0
@@ -161,16 +194,16 @@ export const EncaisseFormModal: React.FC<EncaisseFormModalProps> = ({
     if (!stillValid) setValue('rubrique_encaisse', firstSousRubrique);
   }, [selectedParent, isOpen, rubriques, setValue, watch]);
 
-  const bureauPeriodes = periodes.filter((item) => item.bureau === modalBureauId);
+  const bureauPeriodes = periodes.filter((item) => item.bureau === modalBureauId && !item.cloturee);
   const bureauPeriodeOptions = bureauPeriodes.map((item) => ({
     value: item.id,
-    label: `${item.date_debut} au ${item.date_fin || 'en cours'}${item.cloturee ? ' (Clôturée)' : ' (En cours)'}`,
+    label: `${item.date_debut} au ${item.date_fin || 'en cours'} (En cours)`,
   }));
 
   const handleBureauChange = (bureauId: number) => {
     setModalBureauId(bureauId);
-    const nextPeriodes = periodes.filter((item) => item.bureau === bureauId);
-    const nextPeriode = nextPeriodes.find((item) => !item.cloturee) || nextPeriodes[0] || null;
+    const nextPeriodes = periodes.filter((item) => item.bureau === bureauId && !item.cloturee);
+    const nextPeriode = nextPeriodes[0] || null;
     if (nextPeriode) {
       setModalPeriodeId(nextPeriode.id);
       setValue('periode_gestion', nextPeriode.id);
@@ -315,7 +348,7 @@ export const EncaisseFormModal: React.FC<EncaisseFormModalProps> = ({
               <Select
                 label="Bureau de poste"
                 id="encaisse-bureau"
-                options={bureaus.map((bureau) => ({ value: bureau.id, label: `${bureau.ncodique} — ${bureau.nom_bureau}` }))}
+                options={bureauxAvecPeriodeEnCours.map((bureau) => ({ value: bureau.id, label: `${bureau.ncodique} — ${bureau.nom_bureau}` }))}
                 value={modalBureauId}
                 onChange={(event) => handleBureauChange(Number(event.target.value))}
                 required

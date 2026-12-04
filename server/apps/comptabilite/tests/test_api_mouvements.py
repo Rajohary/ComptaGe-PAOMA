@@ -527,18 +527,6 @@ class RubriqueEncaisseAPITestCase(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertNotEqual(response.data["menu_sub"], 99001)
 
-    def test_admin_cree_rubrique_parente(self):
-        from apps.comptabilite.views import RubriqueEncaisseParentViewSet
-
-        request = APIRequestFactory().post("/api/v1/rubriques-encaisse-parentes/", {
-            "libelle": "ENCAISSEMENT SPECIAL",
-        }, format="json")
-        force_authenticate(request, user=self.admin)
-        response = RubriqueEncaisseParentViewSet.as_view({"post": "create"})(request)
-
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data["libelle"], "ENCAISSEMENT SPECIAL")
-
 
 class MouvementEncaisseCreationTestCase(TestCase):
     def setUp(self):

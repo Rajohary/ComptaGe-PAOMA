@@ -221,29 +221,9 @@ class MouvementSerializer(serializers.ModelSerializer):
 
 
 class RubriqueEncaisseParentSerializer(serializers.ModelSerializer):
-    id_encaisse = serializers.IntegerField(required=False, min_value=1)
-
     class Meta:
         model = RubriqueEncaisseParent
         fields = ["id", "id_encaisse", "libelle"]
-
-    def validate_libelle(self, value):
-        value = value.strip()
-        if not value:
-            raise serializers.ValidationError("Le libellé de la rubrique d’encaisse est obligatoire.")
-        return value
-
-    def create(self, validated_data):
-        from django.db.models import Max
-
-        requested = validated_data.get("id_encaisse")
-        if requested is None or RubriqueEncaisseParent.objects.filter(id_encaisse=requested).exists():
-            max_id = RubriqueEncaisseParent.objects.aggregate(max_value=Max("id_encaisse"))["max_value"] or 0
-            requested = max_id + 1
-            while RubriqueEncaisseParent.objects.filter(id_encaisse=requested).exists():
-                requested += 1
-        validated_data["id_encaisse"] = requested
-        return super().create(validated_data)
 
 
 class RubriqueEncaisseSerializer(serializers.ModelSerializer):
