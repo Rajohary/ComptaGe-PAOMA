@@ -10,6 +10,7 @@ import type { Bureau, BureauFormData, Province, ApiError } from '../../types';
 import { ApiClientError } from '../../api/client';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
+import { Pagination } from '../../components/ui/Pagination';
 import { BureauFormModal } from './components/BureauFormModal';
 import {
   Building2,
@@ -20,14 +21,19 @@ import {
   AlertCircle,
   RefreshCw,
   Building,
+  History,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 export const BureauxPage: React.FC = () => {
+  const navigate = useNavigate();
   const [bureaux, setBureaux] = useState<Bureau[]>([]);
   const [provinces, setProvinces] = useState<Province[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState<number>(1);
+  const pageSize = 10;
 
   // Recherche avec debounce
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -45,6 +51,7 @@ export const BureauxPage: React.FC = () => {
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchTerm);
+      setPage(1);
     }, 300);
     return () => clearTimeout(timer);
   }, [searchTerm]);
@@ -63,7 +70,7 @@ export const BureauxPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await getBureaux({ search: debouncedSearch });
+      const res = await getBureaux({ search: debouncedSearch, page });
       setBureaux(res.results || []);
       setTotalCount(res.count || 0);
     } catch (err) {
@@ -75,7 +82,7 @@ export const BureauxPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch]);
+  }, [debouncedSearch, page]);
 
   useEffect(() => {
     loadProvinces();
@@ -135,7 +142,7 @@ export const BureauxPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
       {/* En-tête contextuel */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border-subtle pb-5">
         <div>
@@ -272,6 +279,16 @@ export const BureauxPage: React.FC = () => {
                         <Button
                           variant="ghost"
                           size="sm"
+                          onClick={() => navigate(`/historique-periodes?bureau=${bureau.id}`)}
+                          className="hover:text-brand"
+                          aria-label={`Historique des périodes de ${bureau.nom_bureau}`}
+                          title="Historique des périodes et passations"
+                        >
+                          <History className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           onClick={() => handleOpenEdit(bureau)}
                           aria-label={`Modifier ${bureau.nom_bureau}`}
                           title="Modifier"
@@ -295,6 +312,18 @@ export const BureauxPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+        )}
+
+        {/* Pagination des bureaux */}
+        {!loading && bureaux.length > 0 && (
+          <Pagination
+            currentPage={page}
+            totalCount={totalCount}
+            pageSize={pageSize}
+            onPageChange={(newPage) => setPage(newPage)}
+            isLoading={loading}
+            itemLabel="bureau"
+          />
         )}
       </div>
 
