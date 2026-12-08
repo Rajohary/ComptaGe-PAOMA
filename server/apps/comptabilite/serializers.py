@@ -6,6 +6,7 @@ from .models import (
     RubriqueEncaisseParent,
     RubriqueEncaisse,
     MouvementEncaisse,
+    DetailMontantEncaisse,
 )
 
 
@@ -221,13 +222,40 @@ class MouvementSerializer(serializers.ModelSerializer):
 
 
 class RubriqueEncaisseParentSerializer(serializers.ModelSerializer):
+    id_encaisse = serializers.IntegerField(required=False, min_value=1)
+
     class Meta:
         model = RubriqueEncaisseParent
         fields = ["id", "id_encaisse", "libelle"]
 
+    def validate_libelle(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Le libellé de la rubrique d’encaisse est obligatoire.")
+        return value
+
+    def create(self, validated_data):
+        from django.db.models import Max
+
+        requested = validated_data.get("id_encaisse")
+        if requested is None or RubriqueEncaisseParent.objects.filter(id_encaisse=requested).exists():
+            max_id = RubriqueEncaisseParent.objects.aggregate(max_value=Max("id_encaisse"))["max_value"] or 0
+            requested = max_id + 1
+            while RubriqueEncaisseParent.objects.filter(id_encaisse=requested).exists():
+                requested += 1
+        validated_data["id_encaisse"] = requested
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        requested = validated_data.get("id_encaisse")
+        if requested is not None and RubriqueEncaisseParent.objects.filter(id_encaisse=requested).exclude(pk=instance.pk).exists():
+            raise serializers.ValidationError({"id_encaisse": "Cet identifiant est déjà utilisé."})
+        return super().update(instance, validated_data)
+
 
 class RubriqueEncaisseSerializer(serializers.ModelSerializer):
     parent_libelle = serializers.CharField(source="rubrique_parent.libelle", read_only=True)
+    menu_sub = serializers.IntegerField(required=False, min_value=1)
 
     class Meta:
         model = RubriqueEncaisse
@@ -240,6 +268,38 @@ class RubriqueEncaisseSerializer(serializers.ModelSerializer):
             "libelle",
         ]
 
+    def validate_menu_sub(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Le numéro d’ordre doit être strictement positif.")
+        return value
+
+    def validate_libelle(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Le libellé de la sous-rubrique est obligatoire.")
+        return value
+
+    def validate_compte(self, value):
+        return value.strip().upper()
+
+    def create(self, validated_data):
+        from django.db.models import Max
+
+        requested = validated_data.get("menu_sub")
+        if requested is None or RubriqueEncaisse.objects.filter(menu_sub=requested).exists():
+            max_menu_sub = RubriqueEncaisse.objects.aggregate(max_value=Max("menu_sub"))["max_value"] or 0
+            requested = max_menu_sub + 1
+            while RubriqueEncaisse.objects.filter(menu_sub=requested).exists():
+                requested += 1
+        validated_data["menu_sub"] = requested
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        requested = validated_data.get("menu_sub")
+        if requested is not None and RubriqueEncaisse.objects.filter(menu_sub=requested).exclude(pk=instance.pk).exists():
+            raise serializers.ValidationError({"menu_sub": "Ce numéro d’ordre est déjà utilisé."})
+        return super().update(instance, validated_data)
+
 
 class MouvementEncaisseSerializer(serializers.ModelSerializer):
     """
@@ -248,6 +308,7 @@ class MouvementEncaisseSerializer(serializers.ModelSerializer):
     rubrique_detail = RubriqueEncaisseSerializer(source="rubrique_encaisse", read_only=True)
     sens_libelle = serializers.CharField(source="get_sens_display", read_only=True)
     saisi_par_username = serializers.CharField(source="saisi_par.username", read_only=True)
+    details_montant = serializers.DictField(write_only=True, required=False, allow_null=True)
 
     class Meta:
         model = MouvementEncaisse
@@ -260,6 +321,7 @@ class MouvementEncaisseSerializer(serializers.ModelSerializer):
             "sens_libelle",
             "date_operation",
             "montant",
+            "details_montant",
             "saisi_par",
             "saisi_par_username",
             "created_at",
@@ -274,6 +336,40 @@ class MouvementEncaisseSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        detail = getattr(instance, "details_montant", None)
+        data["details_montant"] = DetailMontantEncaisseSerializer(detail).data if detail else None
+        return data
+
+    def _parse_details_payload(self, payload):
+        if payload is None:
+            return None
+        if not isinstance(payload, dict):
+            raise serializers.ValidationError({"details_montant": "Format invalide pour details_montant."})
+
+        type_detail = payload.get("type_detail")
+        if type_detail not in {
+            DetailMontantEncaisse.TypeDetail.AVANCE_NON_REGULARISEE,
+            DetailMontantEncaisse.TypeDetail.CREANCE_VENTE_CONFONDUE,
+        }:
+            raise serializers.ValidationError({"details_montant": "type_detail doit être AVANCE_NON_REGULARISEE ou CREANCE_VENTE_CONFONDUE."})
+
+        data = {
+            "type_detail": type_detail,
+            "non_regularise_mois": payload.get("non_regularise_mois"),
+            "payee_durant_mois": payload.get("payee_durant_mois"),
+            "regularisee_durant_mois": payload.get("regularisee_durant_mois"),
+            "a_recouvrer_debut_mois": payload.get("a_recouvrer_debut_mois"),
+            "vente_a_credit_durant_mois": payload.get("vente_a_credit_durant_mois"),
+            "encaissee_durant_mois": payload.get("encaissee_durant_mois"),
+            "non_regularise_fin_mois": payload.get("non_regularise_fin_mois"),
+        }
+
+        detail_serializer = DetailMontantEncaisseSerializer(data=data)
+        detail_serializer.is_valid(raise_exception=True)
+        return detail_serializer.validated_data
+
     def validate(self, attrs):
         from .services import valider_periode_active, valider_date_operation
         from django.core.exceptions import ValidationError as DjangoValidationError
@@ -282,6 +378,7 @@ class MouvementEncaisseSerializer(serializers.ModelSerializer):
         periode = attrs.get("periode_gestion", getattr(instance, "periode_gestion", None))
         date_op = attrs.get("date_operation", getattr(instance, "date_operation", None))
         montant = attrs.get("montant", getattr(instance, "montant", None))
+        details_payload = attrs.pop("details_montant", serializers.empty)
 
         try:
             valider_periode_active(periode)
@@ -291,10 +388,78 @@ class MouvementEncaisseSerializer(serializers.ModelSerializer):
         except DjangoValidationError as e:
             raise serializers.ValidationError(e.message_dict if hasattr(e, "message_dict") else e.messages)
 
+        if details_payload is not serializers.empty:
+            details_data = self._parse_details_payload(details_payload)
+            attrs["_details_montant_data"] = details_data
+            if details_data is None:
+                return attrs
+
+            montant_detail = details_data["non_regularise_fin_mois"]
+            attrs["montant"] = montant_detail
+
         return attrs
 
     def create(self, validated_data):
+        from django.db import transaction
+
+        details_data = validated_data.pop("_details_montant_data", None)
         request = self.context.get("request")
         user = request.user if request and request.user.is_authenticated else validated_data.get("saisi_par")
         validated_data["saisi_par"] = user
-        return super().create(validated_data)
+
+        with transaction.atomic():
+            mouvement = super().create(validated_data)
+            if details_data:
+                DetailMontantEncaisse.objects.create(mouvement=mouvement, **details_data)
+        return mouvement
+
+    def update(self, instance, validated_data):
+        from django.db import transaction
+
+        details_present = "_details_montant_data" in validated_data
+        details_data = validated_data.pop("_details_montant_data", None)
+
+        with transaction.atomic():
+            mouvement = super().update(instance, validated_data)
+
+            if details_present:
+                if details_data is None:
+                    DetailMontantEncaisse.objects.filter(mouvement=mouvement).delete()
+                else:
+                    detail_obj = getattr(mouvement, "details_montant", None)
+                    if detail_obj is None:
+                        DetailMontantEncaisse.objects.create(mouvement=mouvement, **details_data)
+                    else:
+                        for key, value in details_data.items():
+                            setattr(detail_obj, key, value)
+                        detail_obj.save()
+
+        return mouvement
+
+
+class DetailMontantEncaisseSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DetailMontantEncaisse
+        fields = [
+            "type_detail",
+            "non_regularise_mois",
+            "payee_durant_mois",
+            "regularisee_durant_mois",
+            "a_recouvrer_debut_mois",
+            "vente_a_credit_durant_mois",
+            "encaissee_durant_mois",
+            "non_regularise_fin_mois",
+        ]
+
+    def validate(self, attrs):
+        type_detail = attrs.get("type_detail")
+        if type_detail == DetailMontantEncaisse.TypeDetail.AVANCE_NON_REGULARISEE:
+            expected = (attrs.get("non_regularise_mois") or 0) + (attrs.get("payee_durant_mois") or 0) - (attrs.get("regularisee_durant_mois") or 0)
+        else:
+            expected = (attrs.get("a_recouvrer_debut_mois") or 0) + (attrs.get("vente_a_credit_durant_mois") or 0) - (attrs.get("encaissee_durant_mois") or 0)
+
+        if expected < 0:
+            raise serializers.ValidationError({"non_regularise_fin_mois": "Le montant final ne peut pas être négatif."})
+
+        attrs["non_regularise_fin_mois"] = expected
+        return attrs

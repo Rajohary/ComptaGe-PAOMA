@@ -107,6 +107,7 @@ test.describe('Section 4 — Écran Détails de l’encaisse', () => {
         montant: '150000.00',
         saisi_par: 1,
         saisi_par_username: 'receveur1',
+        details_montant: null,
         created_at: '2026-06-05T09:00:00Z',
         updated_at: '2026-06-05T09:00:00Z',
       },
@@ -121,6 +122,7 @@ test.describe('Section 4 — Écran Détails de l’encaisse', () => {
         montant: '50000.00',
         saisi_par: 1,
         saisi_par_username: 'receveur1',
+        details_montant: null,
         created_at: '2026-06-10T14:00:00Z',
         updated_at: '2026-06-10T14:00:00Z',
       },
@@ -185,6 +187,7 @@ test.describe('Section 4 — Écran Détails de l’encaisse', () => {
           sens_libelle: Number(body.sens) === 1 ? 'Entrée' : 'Sortie',
           date_operation: body.date_operation,
           montant: body.montant,
+          details_montant: body.details_montant || null,
           saisi_par: 1,
           saisi_par_username: 'receveur1',
           created_at: new Date().toISOString(),
@@ -342,6 +345,25 @@ test.describe('Section 4 — Écran Détails de l’encaisse', () => {
     ).toBeVisible();
   });
 
+  test('calcule automatiquement le montant du flux via le détail Créance', async ({ page }) => {
+    await page.goto('/encaisse');
+
+    await page.getByTestId('open-encaisse-modal-btn').click();
+    await page.getByRole('button', { name: 'Ajouter le détail du montant' }).click();
+
+    await page.locator('#encaisse-detail-type').selectOption('CREANCE_VENTE_CONFONDUE');
+    await page.locator('#creance-debut').fill('1000');
+    await page.locator('#creance-vente').fill('700');
+    await page.locator('#creance-encaissee').fill('300');
+
+    await expect(page.locator('#encaisse-montant')).toHaveValue('1 400');
+
+    await page.locator('#encaisse-date').fill('2026-06-16');
+    await page.getByTestId('submit-encaisse-btn').click();
+
+    await expect(page.getByTestId('encaisse-row-3')).toContainText('+1 400,00 Ar');
+  });
+
   test('affiche les cartes de répartition analytique par rubrique (TR, SF, CR)', async ({ page }) => {
     await page.goto('/encaisse');
 
@@ -403,5 +425,61 @@ test.describe('Section 4 — Écran Détails de l’encaisse', () => {
     await quickFilters.getByRole('button', { name: 'Tous' }).click();
     await expect(page.getByTestId('encaisse-row-1')).toBeVisible();
     await expect(page.getByTestId('encaisse-row-2')).toBeVisible();
+  });
+
+  test('permet à un Administrateur de créer rapidement une sous-rubrique liée', async ({ page }) => {
+    await page.route('**/api/v1/auth/me/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 99, username: 'admin', role: 'ADMIN', bureau_code: null }),
+      });
+    });
+
+    await page.route('**/api/v1/rubriques-encaisse/', async (route) => {
+      if (route.request().method() === 'POST') {
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            id: 4,
+            rubrique_parent: 1,
+            parent_libelle: 'ENCAISSE ET VALEURS',
+            menu_sub: 4,
+            compte: 'TR2',
+            libelle: 'Réserve secondaire',
+          }),
+        });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_RUBRIQUES) });
+    });
+
+    await page.goto('/encaisse');
+    await page.getByRole('button', { name: 'Nouvelle opération' }).click();
+    await page.getByRole('button', { name: 'Créer une sous-rubrique pour cette rubrique d’encaisse' }).click();
+    await page.locator('#quick-rubrique-compte').fill('TR2');
+    await page.locator('#quick-rubrique-libelle').fill('Réserve secondaire');
+    await page.getByRole('button', { name: 'Créer la sous-rubrique' }).click();
+    await expect(page.locator('#encaisse-rubrique')).toContainText('TR2 — Réserve secondaire');
+  });
+
+  test('affiche le sélecteur de bureau uniquement pour un Administrateur dans la modale', async ({ page }) => {
+    await page.goto('/encaisse');
+    await page.getByTestId('open-encaisse-modal-btn').click();
+    await expect(page.locator('#encaisse-bureau')).toHaveCount(0);
+
+    await page.route('**/api/v1/auth/me/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 99, username: 'admin', role: 'ADMIN', bureau_code: null }),
+      });
+    });
+
+    await page.reload();
+    await page.getByTestId('open-encaisse-modal-btn').click();
+    await expect(page.locator('#encaisse-bureau')).toBeVisible();
+    await expect(page.locator('#encaisse-periode')).toBeVisible();
   });
 });

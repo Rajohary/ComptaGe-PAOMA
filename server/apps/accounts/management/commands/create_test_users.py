@@ -38,7 +38,7 @@ class Command(BaseCommand):
                 "password": "12345",
                 "role": "INSPECTEUR",
                 "syst_fonc": "03",
-                "bureau_code": 999,
+                "bureau_code": 20101,
                 "is_staff": False,
             },
         ]
